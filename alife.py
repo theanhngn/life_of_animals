@@ -3,11 +3,9 @@ import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 import numpy as np
 import copy
-import seaborn as sns
 import argparse
 import matplotlib.colors as mcolors
 
-from collections import defaultdict
 
 NAMES = ["Grass", "Rabbit", "Animal"]
 CODES = [0, 1, 2]
@@ -74,7 +72,6 @@ class Field:
         self.nrabbits = []
         self.nfoxes = []
         self.ngrass = []
-        self.history = defaultdict(lambda: 0)
 
     def add_rabbit(self, rabbit):
         """ A new rabbit is added to the field """
@@ -104,7 +101,7 @@ class Field:
     def fox_eat(self):
         """ Foxes eat (if they encounter rabbit) """
         for fox in self.foxes:
-            for rabbit in self.rabbits:
+            for rabbit in self.rabbits.copy():
                 if fox.x == rabbit.x and fox.y == rabbit.y:
                     fox.eat(1)
                     fox.generation = 0
@@ -179,63 +176,17 @@ class Field:
         self.fox_survive()
         self.reproduce()
         self.grow()
-        self.history[self.nrabbits] = self.rabbit_survive()
-        self.history[self.nfoxes] = self.fox_survive()
-        self.history[self.ngrass] = self.grow
 
-    def history(self, showTrack=True, showPercentage=True, marker='.'):
-        """ Plots the whole history of the field after 1000 generations
-         showTrack (bool): track the number of populations (display line graph)
-         showPercentage (bool): display the percent of animal population
-         marker (str): marker (shape) on graph """
-
-        # list of number of animals in each generation
-        nrabbits = self.history[2]
-        nfoxes = self.history[3]
-        ngrass = self.history[1]
-
-        # builds the plot
-        plt.figure(figsize=(6, 6))
-        plt.xlabel("# Rabbits")
-        plt.ylabel("# Grass")
-
-        # creates a copy of the rabbit population
-        xs = nrabbits[:]
-
-        # find the percentage of rabbit population in each cycle
-        if showPercentage:
-            maxrabbit = max(xs)
-            xs = [x / maxrabbit for x in xs]
-            plt.xlabel("% Rabbits")
-
-        # grass population
-        ys = ngrass[:]
-        if showPercentage:
-            maxgrass = max(ys)
-            ys = [y / maxgrass for y in ys]
-            plt.ylabel("% Rabbits")
-
-        # fox population
-        zs = nfoxes[:]
-        if showPercentage:
-            maxfox = max(zs)
-            zs = [z / maxfox for z in zs]
-            plt.ylabel("% Foxes")
-
-        # sets type of graph
-        if showTrack:
-            plt.plot(xs, ys, marker=marker, label='Rabbits')
-            plt.plot(xs, zs, marker=marker, label='Foxes')
-        else:
-            plt.scatter(xs, ys, marker=marker, label='Rabbits')
-            plt.scatter(xs, zs, marker=marker, label='Foxes')
-
-        plt.grid()
-
-        # add labels to the graph
-        plt.title("Population through the generations: GROW_RATE =" + str(GRASS_RATE))
-        plt.legend()
-        plt.savefig("Animal_growth_rate.png", bbox_inches='tight')
+    def history(self):
+        """Plot actual population counts after the animation closes."""
+        if not self.nrabbits:
+            return
+        fig, ax = plt.subplots()
+        for values, label in [(self.nrabbits, 'Rabbits'), (self.nfoxes, 'Foxes'),
+                              (self.ngrass, 'Grass cells')]:
+            ax.plot(range(1, len(values)+1), values, label=label)
+        ax.set(xlabel='Generation', ylabel='Count')
+        ax.legend()
         plt.show()
 
 
@@ -254,7 +205,7 @@ def animate(i, field, im):
 
 
 def main():
-    # include the argument parser
+    global SIZE, GRASS_RATE, K, RABBIT_NUM, FOX_NUM, RABBIT_DIST, FOX_DIST
     parser = argparse.ArgumentParser()
     parser.add_argument("grass_rate", help="The grass growth rate", type=float)
     parser.add_argument("k", help="The fox k value", type=int)
@@ -263,7 +214,15 @@ def main():
     parser.add_argument("rabbit_num", help="The number of initial rabbits in the field ", type=int)
     parser.add_argument("fox_dist", help="The max distance foxes in the field can move", type=int)
     parser.add_argument("rabbit_dist", help="The max distance rabbits in the field can move", type=int)
+    parser.add_argument('--steps', type=int, help='Run without a display for N generations')
+    parser.add_argument('--seed', type=int)
     args = parser.parse_args()
+    if args.size < 1 or not 0 <= args.grass_rate <= 1 or min(
+            args.k, args.fox_num, args.rabbit_num, args.fox_dist, args.rabbit_dist, args.steps or 0) < 0:
+        parser.error('Check dimensions, counts, distances and probabilities')
+    if args.seed is not None:
+        rnd.seed(args.seed)
+        np.random.seed(args.seed % 2**32)
 
     message = (f'The grass growth rate will be: {args.grass_rate} \n'
                f'The fox k value will be: {args.k} \n'
@@ -276,26 +235,9 @@ def main():
 
     print(message)
 
-    if args.grass_rate:
-        GRASS_RATE = args.grass_rate
-
-    if args.k:
-        K = args.k
-
-    if args.size:
-        SIZE = args.size
-
-    if args.rabbit_num:
-        RABBIT_NUM = args.rabbit_num
-
-    if args.fox_num:
-        FOX_NUM = args.fox_num
-
-    if args.rabbit_dist:
-        RABBIT_DIST = args.rabbit_dist
-
-    if args.fox_dist:
-        FOX_DIST = args.fox_dist
+    SIZE, GRASS_RATE, K = args.size, args.grass_rate, args.k
+    RABBIT_NUM, FOX_NUM = args.rabbit_num, args.fox_num
+    RABBIT_DIST, FOX_DIST = args.rabbit_dist, args.fox_dist
 
     # Create the ecosystem
     field = Field()
@@ -305,6 +247,12 @@ def main():
 
     for _ in range(FOX_NUM):
         field.add_fox(Animal(FOX_DIST))
+
+    if args.steps is not None:
+        for _ in range(args.steps):
+            field.generation()
+        print('Rabbits, foxes, grass:', field.num_rabbits(), field.num_foxes(), field.amount_of_grass())
+        return
 
     array = np.ones(shape=(SIZE, SIZE), dtype=int)
     fig = plt.figure(figsize=(5, 5))
@@ -321,6 +269,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-FooterNortheastern University
-Northeastern University
-Northeastern University

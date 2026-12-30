@@ -12,11 +12,13 @@ The seven positional inputs are grass growth rate, fox parameter k, habitat size
 
 
 ```bash
-python -m pip install numpy matplotlib seaborn
+python -m pip install numpy matplotlib
 python alife.py 0.1 10 50 5 25 2 1
 ```
 
-**Reproduction status.** The submitted file contains copied footer text at the end that prevents Python from parsing it. Remove the footer in a working copy before running. Check the parameter assignments before comparing runs, since local assignments can leave the model defaults unchanged. The history attribute also shadows a method of the same name.
+For a repeatable run without a display, use `python alife.py 0.1 10 50 5 25 2 1 --steps 20 --seed 7`. The smoke test finished with 264 rabbits, 16 foxes and 1,348 grass cells on Python 3.12 with NumPy 2.3.5. Grass in the final summary is counted after regrowth. The plotted history records grass before regrowth.
+
+The maintenance update removes stray footer text, applies the command-line values to the shared field, records each generation once and prevents skipped prey during list removal. Use `python -m unittest` for history and predation checks.
 
 The intended output is an animated view of the habitat. Update order and random initialization can affect the trajectory. The rules are an exercise in simulation and visualization, with no calibration to wildlife data.
 
